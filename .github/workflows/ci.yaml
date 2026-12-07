@@ -7,38 +7,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
-      uses: actions/checkout@v2
+      uses: actions/checkout@v7
     - name: Setup Go
-      uses: actions/setup-go@v2
+      uses: actions/setup-go@v7
       with:
-        go-version: '1.22.2'
-    - name: Go Build Cache
-      uses: actions/cache@v4
-      with:
-        path: |
-          ~/.cache/go-build
-          ~/go/pkg/mod
-        key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
-        restore-keys: |
-          ${{ runner.os }}-go-
+        go-version-file: go.mod
     - name: gofmt
-      uses: Jerome1337/gofmt-action@v1.0.4
-      with:
-        gofmt-path: '.'
-        gofmt-flags: '-s -d'
+      run: |
+        if [ -n "$(gofmt -s -l .)" ]; then
+          gofmt -s -d .
+          exit 1
+        fi
     - name: golangci-lint
-      uses: golangci/golangci-lint-action@v2
+      uses: golangci/golangci-lint-action@v9
       with:
-        args: -v --timeout 2m
+        version: v2.15.0
+        args: --timeout 5m
     - name: Run Tests
       run: go test ./... -race -coverprofile=coverage.txt -covermode=atomic
     - name: Run codecov
-      uses: codecov/codecov-action@v2
+      uses: codecov/codecov-action@v7
       with:
         fail_ci_if_error: false
         verbose: true
     - name: Run GoReleaser
-      uses: goreleaser/goreleaser-action@v2
+      uses: goreleaser/goreleaser-action@v7
       with:
         distribution: goreleaser
         version: latest
