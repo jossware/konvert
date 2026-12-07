@@ -59,7 +59,7 @@ func TestNewKonverter(t *testing.T) {
 			tmpDir, err := os.MkdirTemp("", "konverter-new")
 			require.NoError(t, err, "TempDir")
 			defer func() {
-				os.RemoveAll(tmpDir)
+				assert.NoError(t, os.RemoveAll(tmpDir))
 			}()
 			baseDir := filepath.Join(tmpDir, "base")
 			err = os.MkdirAll(baseDir, 0755)
@@ -84,7 +84,7 @@ func TestKonverterRun(t *testing.T) {
 	tmpDir, err := os.MkdirTemp("", "konverter-run")
 	require.NoError(t, err, "TempDir")
 	defer func() {
-		os.RemoveAll(tmpDir)
+		assert.NoError(t, os.RemoveAll(tmpDir))
 	}()
 	baseDir := filepath.Join(tmpDir, "base")
 	err = os.MkdirAll(baseDir, 0755)
