@@ -19,14 +19,16 @@ jobs:
           exit 1
         fi
     # A prebuilt binary refuses modules whose go directive is newer than
-    # the Go it was built with. Build with the go.mod toolchain instead.
-    # Bump the version by hand to pick up new linters.
+    # the Go it was built with. Build from source with at least the go.mod
+    # toolchain instead. The version is bumped by hand.
     - name: golangci-lint
       uses: golangci/golangci-lint-action@v9
       with:
         version: v2.15.0
         install-mode: goinstall
         args: --timeout 5m
+      env:
+        GOTOOLCHAIN: auto
     - name: Run Tests
       run: go test ./... -race -coverprofile=coverage.txt -covermode=atomic
     - name: Run codecov
