@@ -30,12 +30,7 @@ jobs:
       env:
         GOTOOLCHAIN: auto
     - name: Run Tests
-      run: go test ./... -race -coverprofile=coverage.txt -covermode=atomic
-    - name: Run codecov
-      uses: codecov/codecov-action@v7
-      with:
-        fail_ci_if_error: false
-        verbose: true
+      run: go test ./... -race -cover
     - name: Run GoReleaser
       uses: goreleaser/goreleaser-action@v7
       with:
