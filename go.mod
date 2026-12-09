@@ -1,6 +1,6 @@
 module github.com/kumorilabs/konvert
 
-go 1.25.0
+go 1.27.0
 
 require (
 	github.com/andrew-d/go-termutil v0.0.0-20150726205930-009166a695a2
