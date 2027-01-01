@@ -133,3 +133,29 @@ func TestRenderHelmChartRepoVersion(t *testing.T) {
 	_, err := fn.Filter(nil)
 	assert.ErrorContains(t, err, "unable to resolve chart url")
 }
+
+func TestRenderHelmChartKeepsFinalNewline(t *testing.T) {
+	configMap := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: test\n%sdata:\n  script: |\n    echo hello\n"
+	crd := "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata:\n  name: tests.example.com\nspec:\n  description: |\n    echo hello\n"
+
+	tests := []struct {
+		name, file, body string
+		path             []string
+	}{
+		{"template", "templates/cm.yaml", fmt.Sprintf(configMap, ""), []string{"data", "script"}},
+		{"hook", "templates/hook.yaml", fmt.Sprintf(configMap, "  annotations:\n    helm.sh/hook: pre-install\n"), []string{"data", "script"}},
+		{"crd", "crds/crd.yaml", crd, []string{"spec", "description"}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fn := RenderHelmChartFunction{
+				ReleaseName: "test",
+				Chart:       writeChartDir(t, chartFiles("0.1.0", map[string]string{test.file: test.body})),
+			}
+			nodes, err := fn.Filter(nil)
+			require.NoError(t, err)
+			assert.Equal(t, "echo hello\n", nodeData(t, nodes, test.path...))
+		})
+	}
+}

@@ -8,16 +8,17 @@ import (
 
 	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/chart/loader"
-	"helm.sh/helm/v3/pkg/chartutil"
-	"helm.sh/helm/v3/pkg/cli"
-	"helm.sh/helm/v3/pkg/downloader"
-	"helm.sh/helm/v3/pkg/getter"
-	"helm.sh/helm/v3/pkg/registry"
-	helmrelease "helm.sh/helm/v3/pkg/release"
-	"helm.sh/helm/v3/pkg/releaseutil"
-	"helm.sh/helm/v3/pkg/repo"
+	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/chart/common"
+	"helm.sh/helm/v4/pkg/chart/v2/loader"
+	chartutil "helm.sh/helm/v4/pkg/chart/v2/util"
+	"helm.sh/helm/v4/pkg/cli"
+	"helm.sh/helm/v4/pkg/downloader"
+	"helm.sh/helm/v4/pkg/getter"
+	"helm.sh/helm/v4/pkg/registry"
+	helmrelease "helm.sh/helm/v4/pkg/release/v1"
+	releaseutil "helm.sh/helm/v4/pkg/release/v1/util"
+	repo "helm.sh/helm/v4/pkg/repo/v1"
 	"sigs.k8s.io/kustomize/kyaml/fn/framework"
 	kyaml "sigs.k8s.io/kustomize/kyaml/yaml"
 )
@@ -121,6 +122,7 @@ func (f *RenderHelmChartFunction) Filter(items []*kyaml.RNode) ([]*kyaml.RNode, 
 	settings.RegistryConfig = filepath.Join(configPath, "registry.json")
 	settings.RepositoryConfig = filepath.Join(configPath, "repositories.yaml")
 	settings.RepositoryCache = filepath.Join(cachePath, "repository")
+	settings.ContentCache = filepath.Join(cachePath, "content")
 
 	for k, v := range map[string]string{
 		"HELM_CONFIG_HOME": configPath,
@@ -156,6 +158,7 @@ func (f *RenderHelmChartFunction) Filter(items []*kyaml.RNode) ([]*kyaml.RNode, 
 			Getters:          getters,
 			RepositoryConfig: settings.RepositoryConfig,
 			RepositoryCache:  settings.RepositoryCache,
+			ContentCache:     settings.ContentCache,
 			RegistryClient:   regclient,
 		}
 
@@ -171,9 +174,8 @@ func (f *RenderHelmChartFunction) Filter(items []*kyaml.RNode) ([]*kyaml.RNode, 
 			chartURL, err = repo.FindChartInRepoURL(
 				f.Repo,
 				f.Chart,
-				f.Version,
-				"", "", "",
 				getters,
+				repo.WithChartVersion(f.Version),
 			)
 			if err != nil {
 				return nil, errors.Wrap(err, "unable to resolve chart url")
@@ -214,16 +216,15 @@ func (f *RenderHelmChartFunction) Filter(items []*kyaml.RNode) ([]*kyaml.RNode, 
 
 	cfg := new(action.Configuration)
 	client := action.NewInstall(cfg)
-	client.DryRun = true
+	client.DryRunStrategy = action.DryRunClient
 	client.ReleaseName = releaseName
 	client.Replace = true
-	client.ClientOnly = true
 	client.IncludeCRDs = !f.SkipCRDs
 	if f.Namespace != "" {
 		client.Namespace = f.Namespace
 	}
 	if f.KubeVersion != "" {
-		ver, err := chartutil.ParseKubeVersion(f.KubeVersion)
+		ver, err := common.ParseKubeVersion(f.KubeVersion)
 		if err != nil {
 			return nil, errors.Wrap(err, "unable to parse kubeVersion")
 		}
@@ -236,12 +237,16 @@ func (f *RenderHelmChartFunction) Filter(items []*kyaml.RNode) ([]*kyaml.RNode, 
 		fnlog.WithFields(
 			log.Fields{"apiVersions": f.APIVersions},
 		).Debug("setting API versions")
-		client.APIVersions = chartutil.VersionSet(f.APIVersions)
+		client.APIVersions = common.VersionSet(f.APIVersions)
 	}
 
-	release, err := client.Run(chart, f.Values)
+	releaser, err := client.Run(chart, f.Values)
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to run helm install action")
+	}
+	release, ok := releaser.(*helmrelease.Release)
+	if !ok {
+		return nil, fmt.Errorf("unexpected helm release type %T", releaser)
 	}
 
 	manifests := releaseutil.SplitManifests(release.Manifest)
