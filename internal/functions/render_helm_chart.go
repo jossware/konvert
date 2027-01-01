@@ -228,6 +228,9 @@ func (f *RenderHelmChartFunction) Filter(items []*kyaml.RNode) ([]*kyaml.RNode, 
 		if err != nil {
 			return nil, errors.Wrap(err, "unable to parse kubeVersion")
 		}
+		// Charts compare this version with semverCompare, which rejects or
+		// mismatches vendor suffixes such as v1.28+ and v1.29.0-gke.123.
+		ver.Version = ver.String()
 		fnlog.WithFields(
 			log.Fields{"kubeVersion": f.KubeVersion, "ver": ver},
 		).Debug("parsed version")
@@ -268,7 +271,12 @@ func (f *RenderHelmChartFunction) Filter(items []*kyaml.RNode) ([]*kyaml.RNode, 
 			fnlog.WithFields(
 				log.Fields{"kind": hook.Kind, "name": hook.Name, "path": hook.Path, "weight": hook.Weight},
 			).Debug("adding hook")
-			manifests[hook.Path] = fmt.Sprintf("---\n# Source: %s\n%s\n", hook.Path, hook.Manifest)
+			manifest := hook.Manifest
+			// A second newline would become part of a trailing |+ block scalar.
+			if !strings.HasSuffix(manifest, "\n") {
+				manifest += "\n"
+			}
+			manifests[hook.Path] = fmt.Sprintf("---\n# Source: %s\n%s", hook.Path, manifest)
 		}
 	}
 

@@ -159,3 +159,54 @@ func TestRenderHelmChartKeepsFinalNewline(t *testing.T) {
 		})
 	}
 }
+
+func TestRenderHelmChartNormalizesKubeVersion(t *testing.T) {
+	template := `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test
+data:
+  version: {{ .Capabilities.KubeVersion.Version | quote }}
+  gitVersion: {{ .Capabilities.KubeVersion.GitVersion | quote }}
+  atLeast128: {{ semverCompare ">=1.28-0" .Capabilities.KubeVersion.Version | quote }}
+  atLeast128Strict: {{ semverCompare ">=1.28.0" .Capabilities.KubeVersion.Version | quote }}
+`
+	for kubeVersion, normalized := range map[string]string{
+		"v1.28+":          "v1.28",
+		"v1.29.0-gke.123": "v1.29.0",
+		"1.30.2+k3s1":     "v1.30.2",
+	} {
+		t.Run(kubeVersion, func(t *testing.T) {
+			fn := RenderHelmChartFunction{
+				ReleaseName: "test",
+				Chart:       writeChartDir(t, chartFiles("0.1.0", map[string]string{"templates/cm.yaml": template})),
+				KubeVersion: kubeVersion,
+			}
+			nodes, err := fn.Filter(nil)
+			require.NoError(t, err)
+			assert.Equal(t, normalized, nodeData(t, nodes, "data", "version"))
+			assert.Equal(t, normalized, nodeData(t, nodes, "data", "gitVersion"))
+			assert.Equal(t, "true", nodeData(t, nodes, "data", "atLeast128"))
+			assert.Equal(t, "true", nodeData(t, nodes, "data", "atLeast128Strict"))
+		})
+	}
+}
+
+func TestRenderHelmChartKeepsHookPayload(t *testing.T) {
+	header := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: test\n  annotations:\n    helm.sh/hook: pre-install\ndata:\n"
+
+	for name, body := range map[string]string{
+		"keep all newlines": "  script: |+\n    echo hello\n",
+		"no newline at end": "  script: |\n    echo hello",
+	} {
+		t.Run(name, func(t *testing.T) {
+			fn := RenderHelmChartFunction{
+				ReleaseName: "test",
+				Chart:       writeChartDir(t, chartFiles("0.1.0", map[string]string{"templates/hook.yaml": header + body})),
+			}
+			nodes, err := fn.Filter(nil)
+			require.NoError(t, err)
+			assert.Equal(t, "echo hello\n", nodeData(t, nodes, "data", "script"))
+		})
+	}
+}
