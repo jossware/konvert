@@ -210,3 +210,63 @@ func TestRenderHelmChartKeepsHookPayload(t *testing.T) {
 		})
 	}
 }
+
+func TestRenderHelmChartMergeKeys(t *testing.T) {
+	merge := `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test
+  labels: &labels
+    app: test
+  annotations:
+    <<: *labels
+    extra: test
+`
+	literal := `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test
+data:
+  {{- toYamlPretty .Values.data | nindent 2 }}
+`
+
+	tests := []struct {
+		name, template, expected string
+		values                   map[string]interface{}
+	}{
+		{
+			name:     "merge key",
+			template: merge,
+			expected: "# Source: test-chart/templates/cm.yaml\n" + merge,
+		},
+		{
+			name:     "literal key",
+			template: literal,
+			values:   map[string]interface{}{"data": map[string]interface{}{"<<": "literal"}},
+			expected: `# Source: test-chart/templates/cm.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test
+data:
+  "<<": literal
+`,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fn := RenderHelmChartFunction{
+				ReleaseName: "test",
+				Chart:       writeChartDir(t, chartFiles("0.1.0", map[string]string{"templates/cm.yaml": test.template})),
+				Values:      test.values,
+			}
+			nodes, err := fn.Filter(nil)
+			require.NoError(t, err)
+			require.Len(t, nodes, 1)
+			rendered, err := nodes[0].String()
+			require.NoError(t, err)
+			assert.Equal(t, test.expected, rendered)
+		})
+	}
+}
