@@ -22,7 +22,7 @@
           src = ./.;
           # this needs to be changed any time there is a change in go.mod
           # dependencies
-          vendorHash = "sha256-AXMaFz04r5ErPGHIOcY7N3Ajv2n64Tv26IabNzFKnYY=";
+          vendorHash = "sha256-nSyMFWIDEmeo9GeF6b1EKcEw4zw1ZZtviGlpujhpucU=";
           nativeBuildInputs = [ ];
           env = {
             CGO_ENABLED = "0";
